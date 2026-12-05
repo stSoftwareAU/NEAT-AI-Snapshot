@@ -5,6 +5,9 @@ Default creature/genome snapshot data for the NEAT-AI project. The repository se
 This repository holds data only and performs no creature compaction; the
 [compaction audit](docs/audits/compaction-audit.md) records the evidence.
 
+The [Rust build output audit](docs/audits/rust-build-cleanup.md) confirms that
+Snapshot owns no Cargo outputs and preserves its reusable snapshot data.
+
 ## Related Repositories
 
 The NEAT-AI project is split across seven public repositories. Each focuses on one concern and composes with the others as shown below.
