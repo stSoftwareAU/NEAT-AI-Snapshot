@@ -4,187 +4,189 @@
 
 `.github/workflows/markdown-lint.yml` ran
 `npm install -g markdownlint-cli2@0.23.2` with npm's default lifecycle-script
-behaviour, so `preinstall`/`install`/`postinstall` executed for the package
-**and every transitive dependency** on every CI run. A compromised publish of
-any package in that tree would have run arbitrary code on the runner before the
-linter was ever invoked (CWE-494). The install now passes `--ignore-scripts`.
+behaviour, so `preinstall`/`install`/`postinstall` ran for the package **and
+every transitive dependency** on every pull-request run (CWE-494). The install
+now passes `--ignore-scripts`:
+`npm install -g --ignore-scripts markdownlint-cli2@0.23.2`. markdownlint-cli2
+needs no install-time scripts, so the linter behaves the same.
+
+So that the flaw cannot come back silently, `tools/check_install_scripts.mjs`
+scans every workflow's `run:` commands and fails on any npm/pnpm/yarn install
+that leaves lifecycle scripts enabled. `quality.sh` runs it plus the unit tests,
+and a new `Quality` workflow (`.github/workflows/quality.yml`) runs `quality.sh`
+on every pull request. The README gains a `## Quality gate` section describing
+both.
+
 Closes #22.
 
-markdownlint-cli2 needs no install-time scripts, so this closes the gap with no
-behavioural change — verified by installing the exact pinned version with the
-flag and running the workflow's real command (below).
+## Spec
 
-The fix is also made permanent rather than one-off. `tools/check_install_scripts.mjs`
-scans every workflow, extracts each `run:` command, and fails loud on any
-package install (`npm`/`pnpm`/`yarn`) that leaves lifecycle scripts enabled.
-`quality.sh` runs it plus the unit tests, and a new `Quality` workflow runs
-`quality.sh` on every pull request — so a future workflow cannot reintroduce
-the flaw silently.
+### Intent and Rationale
 
-### Also changed in the touched workflow
+- The issue's suggested fix (`--ignore-scripts` at the call site) was taken as
+  written. A committed `.npmrc` was not used, because it would hide the
+  guarantee from the step that relies on it.
+- A one-line YAML fix can be undone silently. The guard plus the `Quality`
+  workflow make the flag a checked invariant, which is what **A workflow
+  behaviour change extends the workflow validator** asks for.
 
-The fleet's file-scoped Actions checks apply to any workflow a run modifies, and
-`markdown-lint.yml` carried three pre-existing findings. All three are closed
-here because the file was being edited anyway, and each narrows the surface the
-issue describes:
+### Essential Design Decisions
 
-| Change | Why |
-| ------ | --- |
-| `persist-credentials: false` on `actions/checkout` | The job never pushes, so the checkout token no longer sits in `.git/config` where a hijacked install step could read it. |
-| `milestone/**` added to the `pull_request` branch filter | GitHub branch globs — `*` does not match a `/`, so a pull request targeting `milestone/scan-20260910` (including this one) was merging **unlinted**. |
-| `push:` trigger on `Develop`/`main` removed | A lint check belongs on `pull_request`. This was also one of the two triggers the issue's attacker model names — the install no longer runs on a direct push to the default branch. |
+- The guard is conservative and reads the command line only. An install that
+  relies on an ambient `.npmrc` or `npm config set` is still reported, so the
+  protection stays visible at each install site.
+- `--ignore-scripts false`, `--ignore-scripts=false` and `--no-ignore-scripts`
+  do not count as disabling scripts, because npm's option parser lets a boolean
+  flag take a following `true`/`false`. When the flag appears more than once,
+  the last occurrence wins.
+- Leading `VAR=value` words and `sudo`/`env` wrappers are skipped to find the
+  package manager. npm's install aliases (`i`, `ci`, `it`, `update`, …) count
+  as installs, and so does a bare `yarn`.
+- The guard and its tests use Node built-ins only, so the fix adds no new
+  supply-chain surface. The `Quality` workflow reuses the
+  `actions/checkout`/`actions/setup-node` SHAs already pinned in
+  `markdown-lint.yml`, re-resolved this run.
+
+### Undiscoverable Facts
+
+- Intent revalidation: unverified — reviewed Develop@501487406589 — since
+  2026-09-08T00:25:14Z (issue opened) — NOT verified: `package.json` is named
+  without a directory and is not a file at the root of Develop, so it was not
+  checked. Classification: **actionable**. The worker's check was unverified, so
+  I listed the commits myself with
+  `gh api "repos/stSoftwareAU/NEAT-AI-Snapshot/commits?sha=<branch>&since=2026-09-08T00:25:14Z&path=<file>"`
+  for `.github/workflows/markdown-lint.yml`, `INTENT.md` and `package.json` on
+  both `Develop` and `milestone/scan-20260910`. Only two milestone commits touch
+  the workflow: `977e560800` (#48, gate on the PR only) and `4102f31d94` (#51,
+  concurrency group). Neither adds `--ignore-scripts`. No `INTENT.md` or
+  `package.json` exists on either branch.
+- An earlier run left this branch as a single orphan commit, unrelated to
+  `milestone/scan-20260910`. It also could not push its workflow edits (the
+  token lacked `workflow` scope). This run merged the milestone in with
+  `--allow-unrelated-histories` and took the milestone's tree for every shared
+  file, so the PR diff holds only #22's changes and no history was rewritten.
+- The PR targets `milestone/scan-20260910`, like the sibling security-scan
+  issues (#25–#46, PRs #47–#53).
 
 ## Evidence
 
-This is a CI/CLI-only change with no web interface, so there is no screenshot to
-capture. It was verified by running the real commands.
+This is a CI/CLI-only change with no UI file, so there is no screenshot.
 
-**The workflow's install command still works with the flag** (exact pinned
-version, no lifecycle scripts):
+**Regression test, red then green.** After the milestone merge and before the
+fix, `node --test "tests/**/*.test.mjs"` failed with
+`actual: [ { file: 'markdown-lint.yml', command: 'npm install -g markdownlint-cli2@0.23.2', reason: 'package install runs lifecycle scripts; add --ignore-scripts' } ], expected: []`.
+After the fix it passes.
 
-```text
-$ npm install -g --ignore-scripts markdownlint-cli2@0.23.2
-$ markdownlint-cli2
-markdownlint-cli2 v0.23.2 (markdownlint v0.41.1)
-Finding: **/*.md !docs/archive/** !node_modules/** !.git/**
-Summary: 0 issues in 0 files
-```
+**Guard hardening, red then green.** With the earlier guard
+(`decf7e4:tools/check_install_scripts.mjs`) swapped in, the four new
+`findUnsafeInstalls` tests fail (14 pass, 4 fail). With the head guard all 18
+pass.
 
-**The regression test observed red, then green.** Against the unfixed workflow:
+**Corpus run of the guard** over every file it polices:
 
-```text
-✖ markdown-lint.yml installs markdownlint-cli2 with lifecycle scripts disabled
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + [ { command: 'npm install -g markdownlint-cli2@0.23.2',
-  +     file: 'markdown-lint.yml',
-  +     reason: 'package install runs lifecycle scripts; add --ignore-scripts' } ]
-  - []
-ℹ tests 13
-ℹ pass 11
-ℹ fail 2
-```
+- Base (`milestone/scan-20260910`, 6 workflows): 1 finding. It is the
+  `markdown-lint.yml` install this PR fixes, a true positive, and there are no
+  false positives.
+- Head (7 workflows): 0 findings, and no false negatives. The only other
+  `run:` steps are `curl`/`tar`/`git fetch`/`semgrep ci`/`markdownlint-cli2`,
+  none of which is an install.
 
-After adding `--ignore-scripts`, with nothing else changed:
-
-```text
-ℹ tests 13
-ℹ pass 13
-ℹ fail 0
-```
-
-**The full gate passes:**
-
-```text
-$ ./quality.sh < /dev/null
-==> Workflow install-script guard
-No unguarded package installs found in .github/workflows.
-==> Unit tests
-ℹ tests 13
-ℹ pass 13
-ℹ fail 0
-==> All quality checks passed
-```
+**Full gate on the head** (`./quality.sh < /dev/null`): the guard printed
+`No unguarded package installs found in .github/workflows.`, then
+`ℹ tests 18 · ℹ pass 18 · ℹ fail 0`, then `==> All quality checks passed`.
 
 ### Original trigger is closed, with no trivial bypass
 
-The issue's trigger is "any CI run of the `markdownlint` job executes
-`npm install -g markdownlint-cli2@0.23.2`". That exact command line no longer
-exists: the only install in the repository is
+The issue's trigger is the `markdownlint` job running
+`npm install -g markdownlint-cli2@0.23.2` with scripts enabled. That command
+line no longer exists. The only install in any workflow is
 `npm install -g --ignore-scripts markdownlint-cli2@0.23.2`, and
-`--ignore-scripts` suppresses `preinstall`/`install`/`postinstall` for the root
-package and every transitive dependency, so step 3 of the exploit sketch can no
-longer execute. Two of the three ways to reopen it are now blocked statically
-rather than by convention:
+`--ignore-scripts` stops lifecycle scripts for the root package and every
+transitive dependency, so step 3 of the exploit sketch cannot run. The obvious
+ways to reopen the hole now fail the `Quality` check on the pull request:
 
-- **Dropping the flag** — `findUnsafeInstalls` reports any `npm`/`pnpm`/`yarn`
-  install whose command line carries none of `--ignore-scripts`,
-  `NPM_CONFIG_IGNORE_SCRIPTS=true`, or `YARN_ENABLE_SCRIPTS=false`, and
-  `quality.sh` exits non-zero on the first finding. The guard walks the whole
-  `.github/workflows` directory, so a *new* workflow with an unguarded install
-  fails the same gate — it is not keyed to this file or this package.
-- **Hiding the install** — the guard splits each `run:` command on `&&`, `||`
-  and `;`, joins backslash continuations, skips leading `VAR=value`
-  assignments, and reads block scalars as well as inline ones, so an install
-  chained after another command, wrapped over several lines, or written in a
-  `run: |` block is still seen. Shell comments are skipped, so a commented-out
-  install is not a false positive.
-- **What is deliberately *not* covered** — an install that disables scripts via
-  an ambient `.npmrc` is still reported. That is conservative on purpose: the
-  guarantee has to be visible at the call site. The guard is also a static
-  check over the committed YAML, so it cannot see a script fetched and executed
-  at run time; the remaining defence there is the SHA pinning and the exact npm
-  version pin the workflow already carries.
+- dropping the flag;
+- re-enabling it with `--ignore-scripts false`/`=false`/`--no-ignore-scripts`;
+- hiding the install behind `sudo`/`env`/`VAR=value`, an npm alias, a bare
+  `yarn`, an `&&`/`;` chain, a backslash continuation or a `run: |` block;
+- adding a new workflow with an unguarded install.
 
-The blast radius bound the issue relies on is unchanged and unweakened — the
-job still declares `permissions: contents: read`, now at both workflow and job
-level, and no secrets are scoped to it.
-
-### How the guard fits together
+**Known limits.** The guard is static, so it cannot see a script fetched and run
+at run time. Wrappers other than `sudo`/`env` (for example `xargs npm install`)
+are not unwrapped.
 
 ```mermaid
 flowchart TD
     PR[Pull request] --> QW[Quality workflow]
     QW --> QS[quality.sh]
     QS --> G[check_install_scripts.mjs]
-    G --> E[extractRunCommands<br/>inline + block scalars]
-    E --> S[splitStatements<br/>continuations, &&/;, comments]
-    S --> I{install command?}
-    I -->|no| OK
-    I -->|yes| F{scripts disabled?}
-    F -->|no| FAIL[exit 1 — build fails]
-    F -->|yes| OK[continue]
+    G --> I{install command?}
+    I -->|no| OK[continue]
+    I -->|yes| F{scripts disabled<br/>and not re-enabled?}
+    F -->|no| FAIL[exit 1: check fails]
+    F -->|yes| OK
     OK --> T[node --test]
 ```
 
 ## Test Plan
 
-New file `tests/check_install_scripts.test.mjs` (Node's built-in test runner,
-no dependencies). Every test calls the real exported functions with real input
-and asserts on the returned value.
+`tests/check_install_scripts.test.mjs` uses Node's built-in runner and has no
+dependencies. Every test calls the real exported functions and asserts the exact
+findings or `[]`.
 
-**Regression test for this issue** —
-`tests/check_install_scripts.test.mjs::markdown-lint.yml installs markdownlint-cli2 with lifecycle scripts disabled`
-reads the repository's actual `.github/workflows/markdown-lint.yml` and asserts
-`findUnsafeInstalls` returns no findings. It **fails against the unfixed
-workflow** (output quoted above) and **passes after** `--ignore-scripts` is
-added — that red-then-green sequence was observed, not inferred.
+**Regression test for this issue:**
+`tests/check_install_scripts.test.mjs::markdown-lint.yml installs markdownlint-cli2 with lifecycle scripts disabled`.
+It reads the real `.github/workflows/markdown-lint.yml` and asserts no findings.
+It failed against the unfixed workflow and passes at the head (output above).
 
-Supporting tests:
+Other tests:
 
 | Test | Covers |
 | ---- | ------ |
-| `extractRunCommands reads an inline run scalar` | Happy path, inline `run:` form. |
-| `extractRunCommands reads a block scalar and stops at the next key` | Block `run: \|` form, and that the following `env:` key is not swallowed. |
-| `extractRunCommands returns nothing for a workflow with no run steps` | Edge case — `uses:`-only workflow. |
-| `findUnsafeInstalls flags an unguarded global npm install` | Error path — the flaw itself, with the reported file and command asserted. |
-| `findUnsafeInstalls accepts an install carrying --ignore-scripts` | The fix is recognised. |
-| `findUnsafeInstalls accepts the npm_config_ignore_scripts environment form` | The environment-variable spelling, with a leading `VAR=value` assignment. |
-| `findUnsafeInstalls flags pnpm and yarn installs too` | General case — not special-cased to npm or to this package. |
-| `findUnsafeInstalls ignores non-install package-manager commands` | `npm run build && npm test` is not an install (no false positive). |
-| `findUnsafeInstalls ignores shell comments` | A commented-out install is not a finding. |
-| `findUnsafeInstalls follows a backslash line continuation` | The flag is found when the command wraps over three lines. |
-| `findUnsafeInstalls returns nothing for empty input` | Edge case — empty document. |
-| `no workflow in this repository installs packages with lifecycle scripts enabled` | Directory-wide regression guard across all five workflows. |
+| `extractRunCommands reads an inline run scalar` | Inline `run:` form |
+| `extractRunCommands reads a block scalar and stops at the next key` | `run: \|` form; the following key is not swallowed |
+| `extractRunCommands returns nothing for a workflow with no run steps` | `uses:`-only workflow |
+| `findUnsafeInstalls flags an unguarded global npm install` | The flaw itself |
+| `findUnsafeInstalls accepts an install carrying --ignore-scripts` | The fix is recognised |
+| `findUnsafeInstalls accepts the npm_config_ignore_scripts environment form` | Env-var spelling after a `VAR=value` prefix |
+| `findUnsafeInstalls flags pnpm and yarn installs too` | Not special-cased to npm |
+| `findUnsafeInstalls ignores non-install package-manager commands` | `npm run build && npm test` is not flagged |
+| `findUnsafeInstalls ignores shell comments` | Commented-out install is not flagged |
+| `findUnsafeInstalls follows a backslash line continuation` | Flag found across wrapped lines |
+| `findUnsafeInstalls returns nothing for empty input` | Empty document |
+| `findUnsafeInstalls flags an install behind sudo or env` | Wrappers flagged; guarded variants accepted |
+| `findUnsafeInstalls flags npm install aliases` | `npm i`, `npm ci`, `npm update` flagged; guarded variants accepted |
+| `findUnsafeInstalls treats a bare yarn as an install` | `yarn`, `yarn --frozen-lockfile` flagged; `yarn --ignore-scripts`, `yarn run build` accepted |
+| `findUnsafeInstalls rejects --ignore-scripts set to false` | `=false`, ` false`, `--no-ignore-scripts` flagged; `--ignore-scripts true` accepted |
+| `no workflow in this repository installs packages with lifecycle scripts enabled` | Directory-wide guard over the real workflows |
+| `quality.yml runs quality.sh on every pull request` | The CI wiring: `quality.yml`'s only `run:` is `./quality.sh < /dev/null`, and it triggers on `pull_request` with `branches: ["**"]` |
 
-Run with `./quality.sh` (or `node --test "tests/**/*.test.mjs"`): 13 tests, 13
-passing, ~40 ms.
+No existing test on the base branch was edited or removed. The test file and
+guard are new to the milestone.
+
+Result on the final head: `./quality.sh < /dev/null` gave 18 tests, 18 passed,
+0 failed.
+
+Not run locally: `markdownlint-cli2` and `actionlint` on the new README section,
+this summary and `quality.yml`. Neither tool is installed in the container, and
+installing one ad hoc was avoided. Both run in this PR's CI.
 
 ## Pre-PR security self-check
 
-- **Input validation** — `extractRunCommands` rejects a non-string input with a
-  `TypeError` rather than coercing it.
-- **Secrets** — no hidden paths staged; the only files added are `quality.sh`,
-  `tools/`, `tests/`, this summary, and two workflow files.
-- **Injection surface** — the guard only reads files; it executes nothing it
-  parses and shells out nowhere. `quality.sh` runs `set -euo pipefail` and
-  passes no interpolated input to a shell.
-- **Error handling** — every stage fails loud: the guard exits 1 listing each
-  finding, and `quality.sh` aborts on the first non-zero exit, so a broken
-  stage cannot be reported as a pass.
-- **Dependencies** — none added. The guard and its tests use Node built-ins
-  only, so the fix introduces no new supply-chain surface of its own.
-- **Workflow permissions** — both workflows declare `contents: read` at
-  workflow and job level; both checkouts set `persist-credentials: false`; all
-  action pins are 40-character SHAs verified this run against
-  `repos/actions/checkout/commits/v7.0.1` and
-  `repos/actions/setup-node/commits/v7.0.0`.
+- **Input validation:** `extractRunCommands` throws a `TypeError` on non-string
+  input instead of coercing it.
+- **Secrets:** no hidden path is staged by this PR's own commits.
+- **Injection surface:** the guard only reads files and executes nothing it
+  parses. `quality.yml` interpolates no `${{ github.* }}` into `run:`.
+- **Workflow permissions:** `contents: read` at workflow and job level,
+  `persist-credentials: false`, and actions pinned to 40-character SHAs that
+  were resolved this run (`actions/checkout` v7.0.1 →
+  `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/setup-node` v7.0.0 →
+  `820762786026740c76f36085b0efc47a31fe5020`).
+- **Dependencies:** none added.
+
+**Not done / not checked:** markdownlint and actionlint were not run locally (CI
+runs both). The guard does not unwrap wrappers other than `sudo`/`env`, and it
+cannot see scripts fetched at run time.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
