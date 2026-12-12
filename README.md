@@ -38,3 +38,28 @@ graph TD
     Explore -->|reads| Snapshot
     Examples -->|depends on| Main
 ```
+
+## Quality gate
+
+`./quality.sh` runs the repository's own checks, and the `Quality` workflow
+(`.github/workflows/quality.yml`) runs it on every pull request.
+
+| Stage | Command | What it enforces |
+| ----- | ------- | ---------------- |
+| Workflow install-script guard | `node tools/check_install_scripts.mjs` | Every npm/pnpm/yarn install in `.github/workflows/` disables install-time lifecycle scripts (`--ignore-scripts`). |
+| Unit tests | `node --test "tests/**/*.test.mjs"` | The guard's own behaviour, including the repository's real workflow files. |
+
+By default npm runs `preinstall`, `install` and `postinstall` scripts for the
+package and every transitive dependency, so a compromised publish would run
+code on the CI runner. The guard makes the protection visible at every install
+site.
+
+```mermaid
+flowchart TD
+    PR[Pull request] --> Workflow[Quality workflow]
+    Workflow --> Script[quality.sh]
+    Script --> Guard{Install-script guard}
+    Guard -->|unguarded install| Fail[exit 1]
+    Guard -->|all guarded| Tests[node --test]
+    Tests --> Pass[pass]
+```

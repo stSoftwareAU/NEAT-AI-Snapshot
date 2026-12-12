@@ -10,7 +10,9 @@ name: Markdown Lint
 #
 # Actions are pinned to 40-character commit SHAs, and markdownlint-cli2 is
 # pinned to an exact npm version, so neither a repointed tag nor a hijacked
-# `latest` can change what runs in CI.
+# `latest` can change what runs in CI. The install also passes
+# `--ignore-scripts`, enforced by `tools/check_install_scripts.mjs` via
+# `quality.sh`.
 #
 # The issue template offered an optional Deno `check-mermaid` step guarded on
 # `worker/deno/mod.ts`. That module belongs to the worker repository and does
@@ -58,8 +60,10 @@ jobs:
         with:
           node-version: "lts/*"
 
+      # Lifecycle scripts are disabled because npm would otherwise run them for
+      # the package and every transitive dependency; markdownlint-cli2 needs none.
       - name: Install markdownlint-cli2
-        run: npm install -g markdownlint-cli2@0.23.2
+        run: npm install -g --ignore-scripts markdownlint-cli2@0.23.2
 
       - name: Run markdownlint-cli2
         run: markdownlint-cli2

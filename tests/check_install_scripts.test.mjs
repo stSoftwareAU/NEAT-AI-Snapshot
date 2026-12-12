@@ -1,7 +1,7 @@
 // Tests for the install-time lifecycle-script guard (Issue #22).
 //
 // Every test calls the real exported functions with real input and asserts on
-// the returned value. The final two tests read this repository's actual
+// the returned value. The final three tests read this repository's actual
 // workflow files, so a future workflow that reintroduces an unguarded install
 // fails here rather than in production CI.
 
@@ -125,4 +125,103 @@ test("no workflow in this repository installs packages with lifecycle scripts en
   const findings = await scanWorkflowDirectory(workflowsDir);
 
   assert.deepEqual(findings, []);
+});
+
+test("findUnsafeInstalls flags an install behind sudo or env", () => {
+  const yaml = [
+    "    steps:",
+    "      - run: |",
+    "          sudo npm install -g foo@1.0.0",
+    "          env FOO=1 npm ci",
+  ].join("\n");
+
+  assert.deepEqual(findUnsafeInstalls(yaml, "ci.yml").map((f) => f.command), [
+    "sudo npm install -g foo@1.0.0",
+    "env FOO=1 npm ci",
+  ]);
+
+  const guarded = [
+    "    steps:",
+    "      - run: |",
+    "          sudo npm install -g --ignore-scripts foo@1.0.0",
+    "          env FOO=1 npm ci --ignore-scripts",
+  ].join("\n");
+  assert.deepEqual(findUnsafeInstalls(guarded, "ci.yml"), []);
+});
+
+test("findUnsafeInstalls flags npm install aliases", () => {
+  const yaml = [
+    "    steps:",
+    "      - run: |",
+    "          npm i -g foo@1.0.0",
+    "          npm ci",
+    "          npm update",
+  ].join("\n");
+
+  assert.deepEqual(findUnsafeInstalls(yaml, "ci.yml").map((f) => f.command), [
+    "npm i -g foo@1.0.0",
+    "npm ci",
+    "npm update",
+  ]);
+
+  const guarded = [
+    "    steps:",
+    "      - run: |",
+    "          npm i -g --ignore-scripts foo@1.0.0",
+    "          npm ci --ignore-scripts",
+    "          npm update --ignore-scripts",
+  ].join("\n");
+  assert.deepEqual(findUnsafeInstalls(guarded, "ci.yml"), []);
+});
+
+test("findUnsafeInstalls treats a bare yarn as an install", () => {
+  const yaml = [
+    "    steps:",
+    "      - run: |",
+    "          yarn",
+    "          yarn --frozen-lockfile",
+  ].join("\n");
+
+  assert.deepEqual(findUnsafeInstalls(yaml, "ci.yml").map((f) => f.command), [
+    "yarn",
+    "yarn --frozen-lockfile",
+  ]);
+
+  assert.deepEqual(
+    findUnsafeInstalls("    steps:\n      - run: yarn --ignore-scripts\n", "ci.yml"),
+    [],
+  );
+  assert.deepEqual(
+    findUnsafeInstalls("    steps:\n      - run: yarn run build\n", "ci.yml"),
+    [],
+  );
+});
+
+test("findUnsafeInstalls rejects --ignore-scripts set to false", () => {
+  const yaml = [
+    "    steps:",
+    "      - run: |",
+    "          npm ci --ignore-scripts=false",
+    "          npm ci --ignore-scripts false",
+    "          npm ci --no-ignore-scripts",
+  ].join("\n");
+
+  assert.deepEqual(findUnsafeInstalls(yaml, "ci.yml").map((f) => f.command), [
+    "npm ci --ignore-scripts=false",
+    "npm ci --ignore-scripts false",
+    "npm ci --no-ignore-scripts",
+  ]);
+
+  assert.deepEqual(
+    findUnsafeInstalls("    steps:\n      - run: npm ci --ignore-scripts true\n", "ci.yml"),
+    [],
+  );
+});
+
+test("quality.yml runs quality.sh on every pull request", async () => {
+  const yaml = await readFile(new URL("quality.yml", workflowsDir), "utf8");
+
+  assert.deepEqual(extractRunCommands(yaml), ["./quality.sh < /dev/null"]);
+  assert.ok(yaml.includes("pull_request:"));
+  assert.ok(yaml.includes('branches: ["**"]'));
 });

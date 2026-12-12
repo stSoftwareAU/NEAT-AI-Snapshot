@@ -15,15 +15,27 @@ import { readFile, readdir } from "node:fs/promises";
 
 // Package managers and the sub-commands that resolve and install a dependency
 // tree — the operations that run lifecycle scripts.
+// This includes npm's install aliases (including its documented typos). A
+// bare `yarn` is also an install, because install is yarn's default command.
 const INSTALL_COMMANDS = new Map([
-  ["npm", ["install", "i", "add", "ci"]],
-  ["pnpm", ["install", "i", "add"]],
-  ["yarn", ["install", "add"]],
+  [
+    "npm",
+    [
+      "install", "i", "in", "ins", "inst", "insta", "instal", "isnt", "isnta",
+      "isntal", "isntall", "add", "ci", "clean-install", "ic", "install-clean",
+      "isntall-clean", "install-test", "it", "install-ci-test", "cit",
+      "clean-install-test", "sit", "update", "up", "upgrade", "udpate",
+    ],
+  ],
+  ["pnpm", ["install", "i", "add", "update", "up", "upgrade"]],
+  ["yarn", ["install", "add", "up", "upgrade"]],
 ]);
 
-// Forms that disable lifecycle scripts for the invocation.
+// Leading words that wrap the real command and are skipped to find the manager.
+const WRAPPER_WORDS = new Set(["sudo", "env"]);
+
+// Environment forms that disable lifecycle scripts for the invocation.
 const IGNORE_SCRIPTS = [
-  /(^|\s)--ignore-scripts(=true)?(\s|$)/,
   /(^|\s)NPM_CONFIG_IGNORE_SCRIPTS=(true|1)(\s|$)/i,
   /(^|\s)YARN_ENABLE_SCRIPTS=(false|0)(\s|$)/i,
 ];
@@ -97,7 +109,7 @@ export function findUnsafeInstalls(workflowYaml, file) {
   for (const command of extractRunCommands(workflowYaml)) {
     for (const statement of splitStatements(command)) {
       if (!isInstall(statement)) continue;
-      if (IGNORE_SCRIPTS.some((pattern) => pattern.test(statement))) continue;
+      if (disablesScripts(statement)) continue;
       findings.push({
         file,
         command: statement,
@@ -151,10 +163,14 @@ function splitStatements(command) {
 
 /** True when the statement resolves and installs a dependency tree. */
 function isInstall(statement) {
-  // Skip any leading `VAR=value` assignments so the manager is the first word.
+  // Skip leading `VAR=value` assignments and `sudo`/`env` wrappers (and any
+  // assignments after `env`) so the manager is the first remaining word.
   const words = statement.split(/\s+/).filter(Boolean);
   let index = 0;
-  while (index < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index])) {
+  while (
+    index < words.length &&
+    (WRAPPER_WORDS.has(words[index]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index]))
+  ) {
     index++;
   }
 
@@ -164,7 +180,30 @@ function isInstall(statement) {
 
   // The sub-command is the first following word that is not a flag.
   const subCommand = words.slice(index + 1).find((word) => !word.startsWith("-"));
-  return subCommand !== undefined && subCommands.includes(subCommand);
+  // A bare `yarn` runs yarn's default command, which is an install.
+  if (subCommand === undefined) return manager === "yarn";
+  return subCommands.includes(subCommand);
+}
+
+/** True when the statement disables lifecycle scripts for the invocation. */
+function disablesScripts(statement) {
+  if (IGNORE_SCRIPTS.some((pattern) => pattern.test(statement))) return true;
+
+  // nopt lets a boolean flag consume a following `true`/`false`, so
+  // `--ignore-scripts false` re-enables scripts. The last occurrence wins.
+  const words = statement.split(/\s+/).filter(Boolean);
+  let disabled = false;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    if (word === "--ignore-scripts") {
+      disabled = words[i + 1] !== "false";
+    } else if (word === "--ignore-scripts=true") {
+      disabled = true;
+    } else if (word === "--ignore-scripts=false" || word === "--no-ignore-scripts") {
+      disabled = false;
+    }
+  }
+  return disabled;
 }
 
 // CLI entry point: fail loud on any finding.

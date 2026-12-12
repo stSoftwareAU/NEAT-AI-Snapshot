@@ -1,0 +1,44 @@
+name: Quality
+
+# Run the repository's quality gate, `./quality.sh`, on every pull request. It
+# covers the workflow install-script guard and the unit tests, so the guard is
+# enforced in CI rather than only on a developer's machine.
+
+on:
+  pull_request:
+    # `**` (not `*`) so the filter also matches slash-bearing branches such as
+    # `milestone/<slug>`; `*` stops at the first `/` and would leave milestone
+    # pull requests silently unchecked.
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+# Supersede this workflow's own in-flight run when a newer commit lands on the
+# same pull request. On a `pull_request` event `github.ref` is
+# `refs/pull/<n>/merge`, so each pull request gets its own group: only the
+# superseded run of this workflow on this pull request is cancelled, never a
+# run on another pull request or another workflow.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # This job only reads the tree; it never pushes.
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          # `node --test` glob support needs Node 21+.
+          node-version: "lts/*"
+
+      - name: Run quality.sh
+        run: ./quality.sh < /dev/null
