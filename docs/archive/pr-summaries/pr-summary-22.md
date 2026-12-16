@@ -49,7 +49,7 @@ Closes #22.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: unverified — reviewed Develop@501487406589 — since
+- Intent revalidation: unverified — reviewed Develop@afe252e7f002 — since
   2026-09-08T00:25:14Z (issue opened) — NOT verified: `package.json` is named
   without a directory and is not a file at the root of Develop, so it was not
   checked. Classification: **actionable**. The worker's check was unverified, so
@@ -167,9 +167,11 @@ guard are new to the milestone.
 Result on the final head: `./quality.sh < /dev/null` gave 18 tests, 18 passed,
 0 failed.
 
-Not run locally: `markdownlint-cli2` and `actionlint` on the new README section,
-this summary and `quality.yml`. Neither tool is installed in the container, and
-installing one ad hoc was avoided. Both run in this PR's CI.
+The other CI stages were also run locally on the final head, all clean:
+`actionlint .github/workflows/*.yml` (exit 0), `markdownlint-cli2` (0 issues),
+`semgrep scan --config p/default` on `tools`, `tests`, `quality.sh` and
+`.github` (exit 0, the ruleset `semgrep.yml` uses) and `gitleaks detect` (no
+leaks found).
 
 ## Pre-PR security self-check
 
@@ -185,8 +187,8 @@ installing one ad hoc was avoided. Both run in this PR's CI.
   `820762786026740c76f36085b0efc47a31fe5020`).
 - **Dependencies:** none added.
 
-**Not done / not checked:** markdownlint and actionlint were not run locally (CI
-runs both). The guard does not unwrap wrappers other than `sudo`/`env`, and it
-cannot see scripts fetched at run time.
+**Not done / not checked:** the new `Quality` workflow has not yet run on
+GitHub Actions. The guard does not unwrap wrappers other than `sudo`/`env`, and
+it cannot see scripts fetched at run time.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
