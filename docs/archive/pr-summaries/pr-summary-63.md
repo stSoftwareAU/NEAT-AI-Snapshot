@@ -16,10 +16,13 @@ correctly. Closes #63.
   changes on `Develop`. The worker has repeatedly refused to merge `Develop`
   into the milestone, which is 416 commits behind, and a rollup PR would
   regress `pages.yml`.
-- Each re-applied file was taken verbatim from the milestone branch with
-  `git checkout origin/milestone/scan-20260910 -- <file>`. The content is
-  therefore the same that was already reviewed and merged there, and no
-  reworded copy can drift from it.
+- Each re-applied file was taken from the milestone branch with
+  `git checkout origin/milestone/scan-20260910 -- <file>`, so the content is
+  what was already reviewed and merged there. Two files then differ from the
+  milestone on purpose: `README.md` (it keeps `Develop`'s audit paragraphs,
+  below) and `.github/workflows/actionlint.yml` (review changed its `curl`
+  line to a literal release URL, so the download host is visible; the
+  SHA-256 check is unchanged).
 
 ### Essential Design Decisions
 
@@ -75,12 +78,14 @@ Backend/CI change only; no UI files touched.
 - `markdownlint-cli2@0.23.2` over `README.md` and `SECURITY.md`: 0 issues.
 - `grep -c 'persist-credentials: false'` returns 1 for each of the six
   workflows, which is one per checkout step.
-- `git diff origin/milestone/scan-20260910 -- <the seven re-applied files>`
-  is empty at the head.
+- `git diff origin/milestone/scan-20260910 -- <the seven re-applied files>` at
+  the head shows only two differences: the six audit lines added to
+  `README.md` and the literal-URL `curl` line in `actionlint.yml`. The other
+  five files are identical to the milestone.
 
 ```mermaid
 flowchart LR
-    M[milestone/scan-20260910] -- "7 files verbatim" --> B[issue-63 branch]
+    M[milestone/scan-20260910] -- "7 files; 5 verbatim, README and actionlint adjusted" --> B[issue-63 branch]
     D[Develop] -- "pages.yml, README audit lines kept" --> B
     B -- PR --> D
 ```
