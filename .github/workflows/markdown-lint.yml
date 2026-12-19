@@ -44,8 +44,14 @@ jobs:
         with:
           node-version: "lts/*"
 
+      # `--ignore-scripts` (#22): npm otherwise runs the `preinstall`,
+      # `install` and `postinstall` scripts of markdownlint-cli2 and of every
+      # transitive dependency, so a compromised publish anywhere in the tree
+      # would run code on the runner before the linter starts. No package in
+      # the 0.23.2 tree declares an install script, so this changes nothing
+      # about how the linter runs.
       - name: Install markdownlint-cli2
-        run: npm install -g markdownlint-cli2@0.23.2
+        run: npm install -g --ignore-scripts markdownlint-cli2@0.23.2
 
       - name: Run markdownlint-cli2
         run: markdownlint-cli2
