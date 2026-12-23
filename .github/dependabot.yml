@@ -20,9 +20,9 @@
 # understands that shape: it rewrites both the SHA and the version comment, so
 # the pins stay pinned and stay current instead of drifting until an audit
 # notices. NEAT-AI-core's family Markdown lint action (NEAT-AI-core#1079) is
-# pinned to a core commit SHA in the same way; core has no release tags, so its
-# trailing comment names the Develop commit date, and moving the lint forward
-# means moving that SHA.
+# pinned to a core commit SHA in the same way, with the core release that SHA
+# is in its trailing comment, so this updater moves the lint to each new core
+# release too (NEAT-AI-core#1081).
 
 version: 2
 
