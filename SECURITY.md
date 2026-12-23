@@ -54,7 +54,9 @@ actively-exploited action with no Dependabot pull request yet, or a compromised
 release that must be pinned away from *now*.
 
 1. **Identify every affected pin.** Each `uses:` reference is a 40-character
-   commit SHA with its tag in a trailing comment:
+   commit SHA with its tag in a trailing comment, except NEAT-AI-core's family
+   Markdown lint action at `@Develop` (NEAT-AI-core#1079), whose own pins are
+   bumped in NEAT-AI-core:
 
    ```bash
    grep -rn "uses:" .github/workflows/
