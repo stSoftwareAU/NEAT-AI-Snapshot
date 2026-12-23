@@ -14,10 +14,11 @@ name: Markdown Lint
 # (#22) and runs it with no positional globs. Core pins its own actions to
 # 40-character commit SHAs and markdownlint-cli2 to an exact npm version, so
 # neither a repointed tag nor a hijacked `latest` can change what runs in CI.
-# This workflow follows the action at `@Develop` so a bump (markdownlint-cli2,
-# a pinned action, the Node pin) is one change in core; core's Develop is
-# protected by review like any release branch. The job keeps its own key, so
-# the status check name is unchanged.
+# The action is pinned to a 40-character core commit SHA, like every other
+# action here, because the organisation requires SHA-pinned actions (GitHub
+# refuses to start a branch-referenced action). Moving the family lint forward
+# means moving this SHA. The job keeps its own key, so the status check name is
+# unchanged.
 #
 # The issue template offered an optional Deno `check-mermaid` step guarded on
 # `worker/deno/mod.ts`. That module belongs to the worker repository and does
@@ -53,6 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # NEAT-AI-core#1079: one Markdown lint for the whole family. `@Develop`
-      # so a bump is one change in core (Develop is review-protected).
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop
+      # NEAT-AI-core#1079: the family's one Markdown lint lives in core. It is
+      # pinned to a core commit because the organisation requires SHA-pinned
+      # actions; moving the lint forward means moving this SHA.
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # NEAT-AI-core Develop 2026-12-23

@@ -19,9 +19,10 @@
 # the tag it resolves to in a trailing comment. The `github-actions` updater
 # understands that shape: it rewrites both the SHA and the version comment, so
 # the pins stay pinned and stay current instead of drifting until an audit
-# notices. The one exception is NEAT-AI-core's family Markdown lint action,
-# called at `@Develop` (NEAT-AI-core#1079): its own actions are SHA-pinned in
-# core, and a bump there is one change for the whole family.
+# notices. NEAT-AI-core's family Markdown lint action (NEAT-AI-core#1079) is
+# pinned to a core commit SHA in the same way; core has no release tags, so its
+# trailing comment names the Develop commit date, and moving the lint forward
+# means moving that SHA.
 
 version: 2
 
