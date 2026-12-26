@@ -6,11 +6,9 @@ name: Semgrep
 # and actions are pinned to 40-character commit SHAs, so a repointed tag cannot
 # swap the scanner or exfiltrate CI secrets.
 #
-# SEMGREP_APP_TOKEN is optional. This organisation does not define it, so the
-# scan runs token-less against the open-source `p/default` ruleset; adding the
-# secret later enables the Semgrep AppSec Platform with no workflow change.
-# Either way `semgrep ci` exits non-zero on a blocking finding, so a failure is
-# never silent.
+# No SEMGREP_APP_TOKEN: `semgrep ci` refuses `--config` when that token is set,
+# so configuring the secret would stop the scan. It runs token-less against the
+# open-source `p/default` ruleset and exits non-zero on a blocking finding.
 
 on:
   pull_request:
@@ -47,5 +45,3 @@ jobs:
 
       - name: Semgrep scan
         run: semgrep ci --config p/default
-        env:
-          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
