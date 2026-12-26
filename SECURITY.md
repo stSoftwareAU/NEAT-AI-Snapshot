@@ -45,7 +45,9 @@ Pages site, so a fix is live once it merges to `Develop` and Pages redeploys.
 Routine bumps arrive as Dependabot pull requests
 (`.github/dependabot.yml`): one batched `github-actions` pull request a week,
 held behind a seven-day `cooldown` so a freshly published — possibly
-compromised — release is not taken on its publication day.
+compromised — release is not taken on its publication day. Our own
+`stSoftwareAU/*` modules have no cooldown: a new release is how a fix reaches
+this repository (NEAT-AI-Backpropagation#261).
 
 Dependabot ignores that cooldown for **security** updates, so an advisory
 against a pinned action raises a pull request immediately and no override is
