@@ -50,8 +50,14 @@ updates:
     # cooldown for security updates, so an advisory against a pinned action
     # still raises a pull request immediately, which is the alerting path this
     # file exists to provide.
+    #
+    # stSoftwareAU modules have no cooldown: a new release is how a fix reaches
+    # this repository (NEAT-AI-Backpropagation#261). The pattern is
+    # case-sensitive.
     cooldown:
       default-days: 7
+      exclude:
+        - "stSoftwareAU/*"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "ci"
