@@ -9,6 +9,8 @@ name: Semgrep
 # No SEMGREP_APP_TOKEN: `semgrep ci` refuses `--config` when that token is set,
 # so configuring the secret would stop the scan. It runs token-less against the
 # open-source `p/default` ruleset and exits non-zero on a blocking finding.
+# `--no-suppress-errors` makes it exit non-zero when Semgrep itself fails too; by
+# default `semgrep ci` exits 0 there, so a crashed scan would pass.
 
 on:
   pull_request:
@@ -44,4 +46,4 @@ jobs:
           persist-credentials: false
 
       - name: Semgrep scan
-        run: semgrep ci --config p/default
+        run: semgrep ci --config p/default --no-suppress-errors
