@@ -19,10 +19,10 @@
 # the tag it resolves to in a trailing comment. The `github-actions` updater
 # understands that shape: it rewrites both the SHA and the version comment, so
 # the pins stay pinned and stay current instead of drifting until an audit
-# notices. NEAT-AI-core's family Markdown lint action (NEAT-AI-core#1079) is
-# pinned to a core commit SHA in the same way, with the core release that SHA
-# is in its trailing comment, so this updater moves the lint to each new core
-# release too (NEAT-AI-core#1081).
+# notices. NEAT-AI-core's family Markdown lint and Semgrep actions
+# (NEAT-AI-core#1079, NEAT-AI-core#1106) are pinned to a core commit SHA in the
+# same way, with the core release that SHA is in its trailing comment, so this
+# updater moves them to each new core release too (NEAT-AI-core#1081).
 
 version: 2
 
