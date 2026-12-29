@@ -8,8 +8,7 @@ name: Actionlint
 # runner — shellcheck findings inside every `run:` block. Without it, a
 # workflow regression is only discovered when the broken workflow next runs.
 #
-# Installation follows the same pattern as the gitleaks CLI fallback in
-# `gitleaks.yml`: an exact release version, downloaded over TLS and verified
+# It is installed at an exact release version, downloaded over TLS and verified
 # against a recorded SHA-256 before it is executed. No third-party action is
 # introduced, so there is no extra tag to repoint; `actions/checkout` is pinned
 # to a 40-character commit SHA as everywhere else in this repository.
